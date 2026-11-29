@@ -27,6 +27,8 @@ export type SyncPresetId =
   | 'preset_petersons_concurrent'
   | 'preset_hardware_test_and_set'
   | 'preset_hardware_swap'
+  | 'preset_hardware_compare_and_swap'
+  | 'preset_mutex_lock_acquire_release'
   | 'preset_n_process_bounded_waiting'
   | 'preset_producer_consumer_semaphores'
   | 'preset_semaphore_reversed_deadlock'
@@ -65,6 +67,16 @@ export interface SyncSimulationStep {
   sharedVariables: Record<string, string | number | boolean>;
   /** Local CPU registers snapshot (if applicable to the scenario) */
   registers: Record<string, number | string>;
+  /**
+   * Program-counter style pointer per process: the `lineRef` of the last instruction each
+   * process executed up to (and including) this step. Drives the persistent per-process arrows.
+   */
+  processPointers: Record<string, string>;
+  /**
+   * True when both processes are simultaneously "in flight" inside an interleaved
+   * read-modify-write (Race Condition preset) - both arrows must be highlighted together.
+   */
+  isConcurrentInterleaving: boolean;
   /** FIFO queue of blocked/waiting processes (derived or explicit) */
   waitingQueue: string[];
   /** Optional bounded-buffer state for Producer-Consumer visualization */
@@ -293,6 +305,22 @@ export function simulateSyncScenario(
 
   let cumulativeRegisters: Record<string, number | string> = {};
 
+  // Race Condition preset: expose CPU registers as shared variables from the very first step
+  const isRacePreset = preset.id === 'preset_race_condition_counter';
+  if (isRacePreset) {
+    cumulativeVariables = { Reg1: 0, Reg2: 0, ...cumulativeVariables };
+    cumulativeRegisters = { Reg1: 0, Reg2: 0 };
+  }
+
+  let pointers: Record<string, string> = {};
+  const inRegisterBlock = (ptrs: Record<string, string>): boolean => {
+    const c = ptrs.Consumer;
+    const p = ptrs.Producer;
+    const cIn = !!c && c.startsWith('c_reg1') && c !== 'c_reg1_store';
+    const pIn = !!p && p.startsWith('p_reg2') && p !== 'p_reg2_store';
+    return cIn && pIn;
+  };
+
   let currentProcessStates: Record<string, ProcessState> = {};
   for (const proc of preset.initialProcesses) {
     currentProcessStates[proc] = 'REMAINDER';
@@ -317,6 +345,8 @@ export function simulateSyncScenario(
       processStates: { ...currentProcessStates },
       sharedVariables: { ...cumulativeVariables },
       registers: { ...cumulativeRegisters },
+      processPointers: {},
+      isConcurrentInterleaving: false,
       waitingQueue: [],
       bufferState: initialBuffer,
       explanation: `Initial configuration for "${preset.title}" (${preset.slideReference}). Processes [${preset.initialProcesses.join(', ')}] are initialized. Click Next Step or Auto Play to trace line-by-line.`,
@@ -340,7 +370,29 @@ export function simulateSyncScenario(
         ...cumulativeRegisters,
         ...rawStep.registers,
       };
+      if (isRacePreset) {
+        cumulativeVariables = { ...cumulativeVariables, ...rawStep.registers };
+      }
     }
+
+    // Track the last executed instruction of every process (persistent per-process arrows)
+    const pointersBefore = pointers;
+    if (rawStep.lineRef) {
+      const ptrs = { ...pointers };
+      for (const proc of rawStep.activeProcess.split('&').map((s) => s.trim())) {
+        if (proc) ptrs[proc] = rawStep.lineRef;
+      }
+      pointers = ptrs;
+    }
+    const rawConcurrentStep =
+      rawStep.activeProcess.includes('&') ||
+      rawStep.activeProcess.includes(',') ||
+      rawStep.activeProcess.includes('All') ||
+      (preset.id === 'preset_petersons_concurrent' && rawStep.stepIndex >= 1 && rawStep.stepIndex <= 6);
+    const isConcurrentInterleaving =
+      rawConcurrentStep ||
+      (isRacePreset &&
+        (inRegisterBlock(pointersBefore) || inRegisterBlock(pointers) || Boolean(rawStep.isViolation)));
 
     // Normalize process states across all processes in the scenario
     currentProcessStates = normalizeProcessStates(
@@ -374,6 +426,8 @@ export function simulateSyncScenario(
       processStates: { ...currentProcessStates },
       sharedVariables: { ...cumulativeVariables },
       registers: { ...cumulativeRegisters },
+      processPointers: { ...pointers },
+      isConcurrentInterleaving,
       waitingQueue,
       bufferState,
       explanation: rawStep.explanation,

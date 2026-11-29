@@ -7,9 +7,9 @@ import { ProcessTable } from './ProcessTable';
 import { GanttChart } from './GanttChart';
 import { ReadyQueueTimeline } from './ReadyQueueTimeline';
 import { ResultsTable } from './ResultsTable';
-import { Settings, Sparkles, AlertCircle } from 'lucide-react';
+import { Settings, Sparkles, AlertCircle, GraduationCap } from 'lucide-react';
 
-export const ModeSimulator: React.FC = () => {
+export const ModeSimulator: React.FC<{ onOpenPracticeMode?: () => void }> = ({ onOpenPracticeMode }) => {
   const [algorithm, setAlgorithm] = useState<Algorithm>('FCFS');
   const [quantum, setQuantum] = useState<number>(4);
   const [priorityMode, setPriorityMode] = useState<PriorityMode>('LOW_IS_HIGH');
@@ -121,6 +121,16 @@ export const ModeSimulator: React.FC = () => {
                 </option>
               ))}
             </select>
+            {onOpenPracticeMode && (
+              <button
+                type="button"
+                onClick={onOpenPracticeMode}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm cursor-pointer"
+              >
+                <GraduationCap className="h-3.5 w-3.5" />
+                Practice Mode
+              </button>
+            )}
           </div>
         </div>
 
@@ -142,8 +152,8 @@ export const ModeSimulator: React.FC = () => {
             </select>
           </div>
 
-          {/* Round Robin Time Quantum */}
-          {algorithm === 'RR' && (
+          {/* Round Robin / MLQ / MLFQ Time Quantum */}
+          {(algorithm === 'RR' || algorithm === 'MLQ' || algorithm === 'MLFQ') && (
             <div className="space-y-1 animate-in fade-in duration-200">
               <label className="label text-slate-600 dark:text-slate-400">Time Quantum (q)</label>
               <input

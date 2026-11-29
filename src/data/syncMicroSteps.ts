@@ -1279,3 +1279,98 @@ export const SEMAPHORE_REVERSED_DEADLOCK_STEPS: SlideTraceStep[] = build([
     text: 'Consumer calls wait(mutex), but Producer is already holding mutex! mutex decrements from 0 to -1 (< 0), blocking Consumer in mutex.queue. Neither process can ever wake the other — total DEADLOCK!',
   },
 ]);
+
+
+// ----------------------------------------------------------------------------
+// Hardware compare_and_swap (CAS) Trace
+// ----------------------------------------------------------------------------
+export const HARDWARE_CAS_STEPS: SlideTraceStep[] = build([
+  {
+    p: 'P0 & P1',
+    line: 'while (compare_and_swap(&lock, 0, 1) != 0);',
+    ref: 'cas',
+    states: { P0: 'ENTRY', P1: 'ENTRY' },
+    vars: { lock: 0, Pi_expected: 0, Pi_new: 1, Pj_expected: 0, Pj_new: 1 },
+    math: 'Initially lock = 0. P0 and P1 both invoke atomic compare_and_swap(&lock, 0, 1).',
+    text: 'Both P0 and P1 attempt atomic CAS simultaneously. Only one process wins hardware serialization to observe lock == 0.',
+  },
+  {
+    p: 'P0',
+    line: 'while (compare_and_swap(&lock, 0, 1) != 0);',
+    ref: 'cas',
+    states: { P0: 'CRITICAL', P1: 'WAITING' },
+    vars: { lock: 1, Pi_ret: 0, Pj_ret: 1 },
+    regs: { P0_old: 0, P1_old: 1 },
+    spin: ['P1'],
+    math: 'P0: (*value == 0) TRUE -> *value=1, returns 0 (Enter CS!) | P1: sees *value==1, returns 1 (!= 0 -> Spin!)',
+    milestone: 'Mutual Exclusion holds via atomic CAS(&lock, 0, 1)',
+    text: 'P0 executes CAS first: old value (0) matches expected (0), so hardware atomically stores 1 and returns 0. P1 receives 1 and spins.',
+  },
+  {
+    p: 'P0',
+    line: 'lock = 0;',
+    ref: 'unlock',
+    states: { P0: 'EXIT', P1: 'WAITING' },
+    vars: { lock: 0 },
+    spin: ['P1'],
+    math: 'P0 exits CS and resets lock = 0.',
+    text: 'P0 releases lock by setting lock = 0 in exit section.',
+  },
+  {
+    p: 'P1',
+    line: '/* critical section */',
+    ref: 'cs',
+    states: { P0: 'REMAINDER', P1: 'CRITICAL' },
+    vars: { lock: 1, Pj_ret: 0 },
+    regs: { P1_old: 0 },
+    math: 'P1 CAS(&lock, 0, 1): sees lock==0 -> sets lock=1, returns 0 -> P1 enters CS!',
+    milestone: 'Progress holds (P1 acquires freed lock immediately)',
+    text: 'On P1 next CAS attempt, old value is 0 == expected, so P1 acquires lock (=1) and enters critical section.',
+  },
+]);
+
+// ----------------------------------------------------------------------------
+// Mutex Locks: acquire() & release() Busy-Wait Trace
+// ----------------------------------------------------------------------------
+export const MUTEX_LOCK_STEPS: SlideTraceStep[] = build([
+  {
+    p: 'P0',
+    line: 'acquire();',
+    ref: 'acq',
+    states: { P0: 'CRITICAL', P1: 'REMAINDER' },
+    vars: { available: false },
+    math: 'available was TRUE -> while (!available); FALSE -> available = FALSE -> P0 enters CS!',
+    milestone: 'P0 acquires Mutex lock (available = false)',
+    text: 'P0 calls acquire(): available is true, so spin condition (!available) is false. P0 sets available = false and enters CS.',
+  },
+  {
+    p: 'P1',
+    line: 'acquire();',
+    ref: 'acq',
+    states: { P0: 'CRITICAL', P1: 'WAITING' },
+    vars: { available: false },
+    spin: ['P1'],
+    math: 'P1 calls acquire() while P0 is in CS -> !available is TRUE -> P1 busy-waits (spinlock)!',
+    text: 'While P0 holds the mutex lock inside CS, P1 calls acquire(). Since available == false, P1 spins inside while (!available);.',
+  },
+  {
+    p: 'P0',
+    line: 'release();',
+    ref: 'rel',
+    states: { P0: 'EXIT', P1: 'WAITING' },
+    vars: { available: true },
+    spin: ['P1'],
+    math: 'P0 calls release() -> available = TRUE',
+    text: 'P0 completes CS and executes release(), setting available = true.',
+  },
+  {
+    p: 'P1',
+    line: '/* critical section */',
+    ref: 'cs',
+    states: { P0: 'REMAINDER', P1: 'CRITICAL' },
+    vars: { available: false },
+    math: 'P1 observes available == TRUE -> exits while(!available); -> sets available = FALSE -> Enters CS!',
+    milestone: 'Mutex Mutual Exclusion & Spinlock release verified',
+    text: 'P1 immediately breaks out of acquire() loop, sets available = false, and enters critical section.',
+  },
+]);

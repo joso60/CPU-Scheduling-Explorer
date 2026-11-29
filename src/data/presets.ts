@@ -91,4 +91,23 @@ export const PRESETS: Preset[] = [
   { id: 'rr3', title: 'RR Exercise 03 (q = 2, 6 processes)', algorithm: 'RR', source: 'Students Exercise (slide 75/76)', processes: SIX, quantum: 2, exercise: true },
   { id: 'rr4', title: 'RR Exercise 04 (q = 3, 5 processes)', algorithm: 'RR', source: 'Students Exercise', processes: FIVE, quantum: 3, exercise: true },
   { id: 'rr_exam_arr4', title: 'Exam Drill: Round Robin (q = 4, P1–P4)', algorithm: 'RR', source: 'Midterm Exam Style', processes: EXAM_FOUR_ARR, quantum: 4, exercise: true },
+  // MLQ & MLFQ
+  {
+    id: 'mlq_ex01',
+    title: 'Multilevel Queue (Q0 Foreground RR q=2, Q1 Background FCFS)',
+    algorithm: 'MLQ',
+    source: 'Ch 04–08 Slides',
+    processes: [P('P1', 0, 5, 1), P('P2', 1, 4, 3), P('P3', 2, 3, 2), P('P4', 4, 6, 4)],
+    quantum: 2,
+    note: 'Priority <= 2 -> Q0 (Foreground RR q=2); Priority >= 3 -> Q1 (Background FCFS). Q0 strictly preempts Q1.',
+  },
+  {
+    id: 'mlfq_ex01',
+    title: 'Multilevel Feedback Queue (Q0 q=2 -> Q1 q=4 -> Q2 FCFS)',
+    algorithm: 'MLFQ',
+    source: 'Ch 04–08 Slides',
+    processes: [P('P1', 0, 7, 1), P('P2', 2, 4, 1), P('P3', 5, 2, 1)],
+    quantum: 2,
+    note: 'All new processes enter Q0 (q=2). Unfinished quanta demote to Q1 (q=4), then Q2 (FCFS).',
+  },
 ];

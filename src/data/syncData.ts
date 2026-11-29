@@ -20,6 +20,8 @@ import {
   HARDWARE_SWAP_STEPS,
   STRICT_ALTERNATION_BUGGY_EXAM_STEPS,
   SEMAPHORE_REVERSED_DEADLOCK_STEPS,
+  HARDWARE_CAS_STEPS,
+  MUTEX_LOCK_STEPS,
 } from './syncMicroSteps';
 
 export type SyncTopicId =
@@ -2106,6 +2108,36 @@ export const SYNC_SLIDE_PRESETS: SyncSlidePreset[] = [
           'P0 exits CS and sets lock = FALSE (F). On P1’s next Swap(&lock, &key), P1 swaps lock (F) with Pj_key (T): lock becomes T and Pj_key becomes F! P1 exits the while loop and enters <critical section>! [Slide 167-185]',
       },
     ],
+  },
+
+  // --------------------------------------------------------------------------
+  // Preset 7B: Hardware compare_and_swap (CAS) Trace
+  // --------------------------------------------------------------------------
+  {
+    id: 'preset_hardware_compare_and_swap',
+    title: '7B. Hardware compare_and_swap(&lock, 0, 1) Trace',
+    topicId: 'hardware_compare_and_swap',
+    slideReference: 'Synchronization Tools — Compare-and-Swap (CAS)',
+    description:
+      'Step-by-step atomic CAS(&lock, 0, 1) trace showing how hardware compares *value == expected and swaps only on match.',
+    initialProcesses: ['P0', 'P1'],
+    initialVariables: { lock: 0, Pi_ret: '-', Pj_ret: '-' },
+    steps: HARDWARE_CAS_STEPS,
+  },
+
+  // --------------------------------------------------------------------------
+  // Preset 7C: Mutex Locks acquire() / release() Trace
+  // --------------------------------------------------------------------------
+  {
+    id: 'preset_mutex_lock_acquire_release',
+    title: '7C. Mutex Lock acquire() & release() Spinlock Trace',
+    topicId: 'mutex_locks',
+    slideReference: 'Synchronization Tools — Mutex Locks',
+    description:
+      'Step-by-step spinlock trace using boolean available, showing busy-wait spinning on acquire() and unlock on release().',
+    initialProcesses: ['P0', 'P1'],
+    initialVariables: { available: true },
+    steps: MUTEX_LOCK_STEPS,
   },
 
   // --------------------------------------------------------------------------

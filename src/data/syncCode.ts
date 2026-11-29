@@ -261,6 +261,64 @@ export const DUAL_CODE_SPECS: Record<string, DualCodeSpec> = {
     },
   },
 
+  preset_hardware_compare_and_swap: {
+    leftTitle: 'process Pi (P0)',
+    leftSubtitle: 'Calls compare_and_swap(&lock, 0, 1)',
+    leftArrowColor: 'red',
+    leftLines: [
+      { line: 'while (true) {', matchKeys: [] },
+      { line: '    while (compare_and_swap(&lock, 0, 1) != 0);', matchKeys: ['compare_and_swap'], isLoop: true, ref: 'cas' },
+      { line: '        /* critical section */', matchKeys: [], ref: 'cs' },
+      { line: '    lock = 0;', matchKeys: ['lock = 0'], ref: 'unlock' },
+      { line: '        /* remainder section */', matchKeys: [], ref: 'rem' },
+      { line: '}', matchKeys: [] },
+    ],
+    rightTitle: 'process Pj (P1)',
+    rightSubtitle: 'Calls compare_and_swap(&lock, 0, 1)',
+    rightArrowColor: 'green',
+    rightLines: [
+      { line: 'while (true) {', matchKeys: [] },
+      { line: '    while (compare_and_swap(&lock, 0, 1) != 0);', matchKeys: ['compare_and_swap'], isLoop: true, ref: 'cas' },
+      { line: '        /* critical section */', matchKeys: [], ref: 'cs' },
+      { line: '    lock = 0;', matchKeys: ['lock = 0'], ref: 'unlock' },
+      { line: '        /* remainder section */', matchKeys: [], ref: 'rem' },
+      { line: '}', matchKeys: [] },
+    ],
+    helperBox: {
+      title: 'Atomic compare_and_swap (CAS) Hardware Instruction',
+      code: `int compare_and_swap(int *value, int expected, int new_value) {\n    int temp = *value;\n    if (*value == expected)\n        *value = new_value;\n    return temp;\n}`,
+    },
+  },
+
+  preset_mutex_lock_acquire_release: {
+    leftTitle: 'process P0',
+    leftSubtitle: 'Mutex acquire() / release()',
+    leftArrowColor: 'red',
+    leftLines: [
+      { line: 'while (true) {', matchKeys: [] },
+      { line: '    acquire();', matchKeys: ['acquire()'], isLoop: true, ref: 'acq' },
+      { line: '        /* critical section */', matchKeys: ['/* critical section */'], ref: 'cs' },
+      { line: '    release();', matchKeys: ['release()'], ref: 'rel' },
+      { line: '        /* remainder section */', matchKeys: [], ref: 'rem' },
+      { line: '}', matchKeys: [] },
+    ],
+    rightTitle: 'process P1',
+    rightSubtitle: 'Mutex acquire() / release()',
+    rightArrowColor: 'green',
+    rightLines: [
+      { line: 'while (true) {', matchKeys: [] },
+      { line: '    acquire();', matchKeys: ['acquire()'], isLoop: true, ref: 'acq' },
+      { line: '        /* critical section */', matchKeys: ['/* critical section */'], ref: 'cs' },
+      { line: '    release();', matchKeys: ['release()'], ref: 'rel' },
+      { line: '        /* remainder section */', matchKeys: [], ref: 'rem' },
+      { line: '}', matchKeys: [] },
+    ],
+    helperBox: {
+      title: 'Mutex Lock Operations (Spinlock Busy Waiting)',
+      code: `acquire() {\n    while (!available) ; /* busy wait */\n    available = false;\n}\nrelease() {\n    available = true;\n}`,
+    },
+  },
+
   preset_producer_consumer_semaphores: {
     leftTitle: 'Producer Process',
     leftSubtitle: 'Calls wait(empty) then wait(mutex)',

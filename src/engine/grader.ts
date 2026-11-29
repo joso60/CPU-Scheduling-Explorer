@@ -107,7 +107,7 @@ export function grade(processes: Process[], algorithm: Algorithm, sol: ScheduleR
     else if (idx >= 0)
       diagnostics.push(
         `Ready Queue: entry #${idx + 1} should be ${expQ[idx]} but you wrote ${gotQ[idx] ?? '(nothing)'}. ` +
-          (algorithm === 'RR' || algorithm === 'SRTF' || algorithm === 'PRIORITY_P'
+          (algorithm === 'RR' || algorithm === 'SRTF' || algorithm === 'PRIORITY_P' || algorithm === 'MLQ' || algorithm === 'MLFQ'
             ? 'Remember that preempted processes re-enter the queue, and new arrivals at the same instant enter before the preempted process.'
             : 'Processes enter the ready queue in order of arrival (ties → lower PID).'),
       );

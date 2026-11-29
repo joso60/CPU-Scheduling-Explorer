@@ -31,6 +31,8 @@ export const ResultsTable: React.FC<ResultsTableProps> = ({
   const n = results.length || 1;
   const sumTAT = results.reduce((acc, r) => acc + r.turnaround, 0);
   const sumWT = results.reduce((acc, r) => acc + r.waiting, 0);
+  const sumRT = results.reduce((acc, r) => acc + r.response, 0);
+  const avgRT = sumRT / n;
 
   return (
     <div className="space-y-4">
@@ -39,7 +41,7 @@ export const ResultsTable: React.FC<ResultsTableProps> = ({
           Calculation & Metrics Table
         </h4>
         <span className="text-xs text-slate-400 italic">
-          Formulas: T.A.T = C.T - A.T | W.T = T.A.T - B.T
+          Formulas: T.A.T = C.T - A.T | W.T = T.A.T - B.T | R.T = First Start - A.T
         </span>
       </div>
 
@@ -59,6 +61,9 @@ export const ResultsTable: React.FC<ResultsTableProps> = ({
               </th>
               <th className="px-3.5 py-2.5 font-bold text-emerald-600 dark:text-emerald-400">
                 Waiting (W.T)
+              </th>
+              <th className="px-3.5 py-2.5 font-bold text-amber-600 dark:text-amber-400">
+                Response (R.T)
               </th>
             </tr>
           </thead>
@@ -109,6 +114,9 @@ export const ResultsTable: React.FC<ResultsTableProps> = ({
                       ({r.turnaround} - {r.burst})
                     </span>
                   </td>
+                  <td className="px-3.5 py-2.5 font-mono font-bold text-amber-600 dark:text-amber-400">
+                    {r.response}
+                  </td>
                 </tr>
               );
             })}
@@ -127,6 +135,9 @@ export const ResultsTable: React.FC<ResultsTableProps> = ({
               <td className="px-3.5 py-2.5 font-mono text-emerald-700 dark:text-emerald-400">
                 {sumWT}
               </td>
+              <td className="px-3.5 py-2.5 font-mono text-amber-700 dark:text-amber-400">
+                {sumRT}
+              </td>
             </tr>
             <tr className="bg-indigo-500/5 dark:bg-indigo-500/10 text-slate-900 dark:text-white">
               <td colSpan={showPriority ? 4 : 3} className="px-3.5 py-2.5 text-right uppercase font-bold text-indigo-700 dark:text-indigo-300">
@@ -138,6 +149,9 @@ export const ResultsTable: React.FC<ResultsTableProps> = ({
               </td>
               <td className="px-3.5 py-2.5 font-mono font-bold text-base text-emerald-600 dark:text-emerald-400">
                 {trunc2(avgWT)}
+              </td>
+              <td className="px-3.5 py-2.5 font-mono font-bold text-base text-amber-600 dark:text-amber-400">
+                {trunc2(avgRT)}
               </td>
             </tr>
           </tfoot>

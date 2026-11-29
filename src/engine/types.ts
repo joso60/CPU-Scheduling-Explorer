@@ -1,6 +1,6 @@
 // Core types for the CPU scheduling engine (framework-agnostic, fully unit-testable)
 
-export type Algorithm = 'FCFS' | 'SJF' | 'SRTF' | 'PRIORITY_NP' | 'PRIORITY_P' | 'RR';
+export type Algorithm = 'FCFS' | 'SJF' | 'SRTF' | 'PRIORITY_NP' | 'PRIORITY_P' | 'RR' | 'MLQ' | 'MLFQ';
 
 export type PriorityMode = 'LOW_IS_HIGH' | 'HIGH_IS_HIGH';
 
@@ -44,11 +44,12 @@ export interface ProcessResult extends Process {
 export interface ScheduleOptions {
   quantum?: number;
   priorityMode?: PriorityMode;
+  priorityTieBreak?: boolean;
 }
 
 export interface ScheduleResult {
   algorithm: Algorithm;
-  options: Required<ScheduleOptions>;
+  options: { quantum: number; priorityMode: PriorityMode; priorityTieBreak?: boolean };
   slices: Slice[];
   snapshots: Snapshot[];
   results: ProcessResult[];
@@ -70,6 +71,8 @@ export const ALGORITHM_LABELS: Record<Algorithm, string> = {
   PRIORITY_NP: 'Priority — Non-Preemptive',
   PRIORITY_P: 'Priority — Preemptive',
   RR: 'Round Robin (RR)',
+  MLQ: 'Multilevel Queue (MLQ)',
+  MLFQ: 'Multilevel Feedback Queue (MLFQ)',
 };
 
 export const ALGORITHM_SHORT: Record<Algorithm, string> = {
@@ -79,6 +82,8 @@ export const ALGORITHM_SHORT: Record<Algorithm, string> = {
   PRIORITY_NP: 'Priority (NP)',
   PRIORITY_P: 'Priority (P)',
   RR: 'Round Robin',
+  MLQ: 'MLQ',
+  MLFQ: 'MLFQ',
 };
 
-export const usesPriority = (a: Algorithm) => a === 'PRIORITY_NP' || a === 'PRIORITY_P';
+export const usesPriority = (a: Algorithm) => a === 'PRIORITY_NP' || a === 'PRIORITY_P' || a === 'MLQ';

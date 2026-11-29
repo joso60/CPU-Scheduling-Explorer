@@ -80,6 +80,7 @@ export function validateProcesses(processes: Process[]): string | null {
 export function schedule(processes: Process[], algorithm: Algorithm, opts: ScheduleOptions = {}): ScheduleResult {
   const quantum = Math.max(1, Math.floor(opts.quantum ?? 2));
   const priorityMode = opts.priorityMode ?? 'LOW_IS_HIGH';
+  const priorityTieBreak = Boolean(opts.priorityTieBreak);
   const procs = processes.map((p) => ({ ...p }));
   const n = procs.length;
   const byPid = new Map(procs.map((p) => [p.pid, p]));
@@ -97,20 +98,39 @@ export function schedule(processes: Process[], algorithm: Algorithm, opts: Sched
   const completed: string[] = [];
 
   const prio = (pid: string) => (priorityMode === 'LOW_IS_HIGH' ? byPid.get(pid)!.priority : -byPid.get(pid)!.priority);
+  const queueLevel: Record<string, number> = Object.fromEntries(
+    procs.map((p) => {
+      if (algorithm === 'MLQ') {
+        const isForeground = priorityMode === 'LOW_IS_HIGH' ? p.priority <= 2 : p.priority >= 3;
+        return [p.pid, isForeground ? 0 : 1];
+      }
+      return [p.pid, 0];
+    })
+  );
+  const mlfqQuantum = (lvl: number) => (lvl === 0 ? quantum : lvl === 1 ? quantum * 2 : Number.MAX_SAFE_INTEGER);
   const key = (pid: string): number => {
     switch (algorithm) {
       case 'SJF': return byPid.get(pid)!.burst;
       case 'SRTF': return remaining[pid];
       case 'PRIORITY_NP':
       case 'PRIORITY_P': return prio(pid);
+      case 'MLQ':
+      case 'MLFQ': return queueLevel[pid];
       default: return 0;
     }
   };
   const cmp = (a: string, b: string) =>
-    key(a) - key(b) || byPid.get(a)!.arrival - byPid.get(b)!.arrival || rank.get(a)! - rank.get(b)!;
+    key(a) - key(b) ||
+    (priorityTieBreak ? prio(a) - prio(b) : 0) ||
+    byPid.get(a)!.arrival - byPid.get(b)!.arrival ||
+    rank.get(a)! - rank.get(b)!;
   const best = (): string | undefined => {
     if (queue.length === 0) return undefined;
     if (algorithm === 'FCFS' || algorithm === 'RR') return queue[0];
+    if (algorithm === 'MLQ' || algorithm === 'MLFQ') {
+      const topLvl = Math.min(...queue.map((id) => queueLevel[id]));
+      return queue.find((id) => queueLevel[id] === topLvl);
+    }
     return [...queue].sort(cmp)[0];
   };
   const prioLabel = (pid: string) => `priority ${byPid.get(pid)!.priority}`;
@@ -230,6 +250,76 @@ export function schedule(processes: Process[], algorithm: Algorithm, opts: Sched
           });
           running = null;
         }
+      } else if (algorithm === 'MLQ') {
+        const myLvl = queueLevel[running];
+        if (myLvl === 1 && queue.some((id) => queueLevel[id] === 0)) {
+          queue.push(running);
+          readyQueueSequence.push(running);
+          snapshots.push({
+            time: t,
+            running: null,
+            cumulativeQueue: [...readyQueueSequence],
+            activeQueueIndex: readyQueueSequence.length - 1,
+            queue: [...queue],
+            remaining: { ...remaining },
+            completed: [...completed],
+            events: [`Foreground (Q0) arrived → Background ${running} preempted to Q1.`],
+          });
+          running = null;
+        } else if (myLvl === 0 && qUsed >= quantum) {
+          if (queue.some((id) => queueLevel[id] === 0)) {
+            queue.push(running);
+            readyQueueSequence.push(running);
+            snapshots.push({
+              time: t,
+              running: null,
+              cumulativeQueue: [...readyQueueSequence],
+              activeQueueIndex: readyQueueSequence.length - 1,
+              queue: [...queue],
+              remaining: { ...remaining },
+              completed: [...completed],
+              events: [`Foreground Q0 quantum (q = ${quantum}) expired for ${running} → back to Q0 tail.`],
+            });
+            running = null;
+          } else {
+            readyQueueSequence.push(running);
+            qUsed = 0;
+            splitNext = true;
+          }
+        }
+      } else if (algorithm === 'MLFQ') {
+        const myLvl = queueLevel[running];
+        const curQ = mlfqQuantum(myLvl);
+        if (myLvl < 2 && qUsed >= curQ) {
+          queueLevel[running] = myLvl + 1;
+          queue.push(running);
+          readyQueueSequence.push(running);
+          snapshots.push({
+            time: t,
+            running: null,
+            cumulativeQueue: [...readyQueueSequence],
+            activeQueueIndex: readyQueueSequence.length - 1,
+            queue: [...queue],
+            remaining: { ...remaining },
+            completed: [...completed],
+            events: [`${running} exhausted Q${myLvl} quantum (q=${curQ}) → demoted to Q${myLvl + 1}.`],
+          });
+          running = null;
+        } else if (queue.some((id) => queueLevel[id] < myLvl)) {
+          queue.push(running);
+          readyQueueSequence.push(running);
+          snapshots.push({
+            time: t,
+            running: null,
+            cumulativeQueue: [...readyQueueSequence],
+            activeQueueIndex: readyQueueSequence.length - 1,
+            queue: [...queue],
+            remaining: { ...remaining },
+            completed: [...completed],
+            events: [`Higher-priority queue became non-empty → ${running} (Q${myLvl}) preempted.`],
+          });
+          running = null;
+        }
       }
     }
 
@@ -247,6 +337,8 @@ export function schedule(processes: Process[], algorithm: Algorithm, opts: Sched
         PRIORITY_NP: `it has the highest priority (${byPid.get(pick)!.priority}) among ready processes`,
         PRIORITY_P: `it has the highest priority (${byPid.get(pick)!.priority}) among ready processes`,
         RR: `it is at the head of the ready queue; it may run for up to q = ${quantum}`,
+        MLQ: `it is dispatched from ${queueLevel[pick] === 0 ? 'Foreground Q0 (RR)' : 'Background Q1 (FCFS)'}`,
+        MLFQ: `it is dispatched from Q${queueLevel[pick]} (${queueLevel[pick] === 2 ? 'FCFS' : `RR q=${mlfqQuantum(queueLevel[pick])}`})`,
       };
       snapshots.push({
         time: t,

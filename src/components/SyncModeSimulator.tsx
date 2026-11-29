@@ -16,7 +16,49 @@ import {
   XCircle,
   Sparkles,
   BookOpen,
+  ArrowRight,
+  Zap,
+  GraduationCap,
 } from 'lucide-react';
+
+/** CPU register card shown directly under a process's code (Race Condition preset). */
+const RegisterCard: React.FC<{
+  tone: 'rose' | 'emerald';
+  regName: string;
+  value: string | number | boolean | undefined;
+  pointer?: string;
+  rows: { ref: string; text: string }[];
+}> = ({ tone, regName, value, pointer, rows }) => {
+  const order = rows.map((r) => r.ref);
+  const done = pointer ? order.indexOf(pointer) : -1;
+  const pill =
+    tone === 'rose'
+      ? 'bg-rose-500/10 text-rose-400 border-rose-500/20'
+      : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20';
+  return (
+    <div className="mt-2 rounded-lg border border-slate-700 bg-slate-900 p-2 text-xs space-y-1">
+      <div className="flex items-center justify-between border-b border-slate-800 pb-1">
+        <span className="font-sans font-semibold text-slate-300">CPU Register</span>
+        <span className={`px-2 py-0.5 rounded-full border font-bold ${pill}`}>
+          {regName} = {value !== undefined ? String(value) : '—'}
+        </span>
+      </div>
+      {rows.map((r, i) => (
+        <div
+          key={r.ref}
+          className={`flex items-center justify-between ${
+            i === done ? 'text-slate-100 font-bold' : i < done ? 'text-slate-400' : 'text-slate-600'
+          }`}
+        >
+          <span>
+            {i + 1}. {r.text};
+          </span>
+          {i <= done && <CheckCircle2 className="h-3 w-3 text-slate-400" />}
+        </div>
+      ))}
+    </div>
+  );
+};
 
 const SPEEDS = [
   { label: '0.5x', ms: 2600 },
@@ -573,7 +615,7 @@ const ProducerConsumerAndRWSemaphoreBoard: React.FC<{ step: SyncSimulationStep }
 
       {/* Bounded Buffer [0..5] + [in | out | count] (for Producer-Consumer presets) */}
       {step.bufferState && (
-        <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
+        <div className={`flex flex-wrap items-center gap-4 pt-1 ${isRace ? 'justify-center' : 'justify-between'}`}>
           {/* 6-slot Buffer */}
           <div className="flex-1 min-w-[280px]">
             <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
@@ -635,68 +677,7 @@ const ProducerConsumerAndRWSemaphoreBoard: React.FC<{ step: SyncSimulationStep }
         </div>
       )}
 
-      {/* Race Condition Register Assembly Cards (Slides 177-186) */}
-      {isRace && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1 font-mono text-xs">
-          <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-900/80 p-3.5 space-y-1.5">
-            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-700 pb-1.5">
-              <span className="font-sans font-bold text-slate-700 dark:text-slate-200">
-                Consumer CPU Register (Reg 1)
-              </span>
-              <span className="px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 font-bold">
-                Reg 1 = {vars.Reg1 !== undefined ? String(vars.Reg1) : '—'}
-              </span>
-            </div>
-            <div className="flex justify-between text-slate-600 dark:text-slate-400">
-              <span>1. Reg 1 = counter;</span>
-              <strong className="text-slate-800 dark:text-slate-200">
-                {step.stepIndex >= 7 ? '3' : '—'}
-              </strong>
-            </div>
-            <div className="flex justify-between text-slate-600 dark:text-slate-400">
-              <span>2. Reg 1 = Reg 1 - 1;</span>
-              <strong className="text-slate-800 dark:text-slate-200">
-                {step.stepIndex >= 9 ? '2' : '—'}
-              </strong>
-            </div>
-            <div className="flex justify-between text-slate-600 dark:text-slate-400">
-              <span>3. counter = Reg 1;</span>
-              <strong className="text-rose-600 dark:text-rose-400">
-                {step.stepIndex >= 12 ? '2 (Overwrites 4!)' : '—'}
-              </strong>
-            </div>
-          </div>
 
-          <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-900/80 p-3.5 space-y-1.5">
-            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-700 pb-1.5">
-              <span className="font-sans font-bold text-slate-700 dark:text-slate-200">
-                Producer CPU Register (Reg 2)
-              </span>
-              <span className="px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 font-bold">
-                Reg 2 = {vars.Reg2 !== undefined ? String(vars.Reg2) : '—'}
-              </span>
-            </div>
-            <div className="flex justify-between text-slate-600 dark:text-slate-400">
-              <span>1. Reg 2 = Counter;</span>
-              <strong className="text-slate-800 dark:text-slate-200">
-                {step.stepIndex >= 8 ? '3' : '—'}
-              </strong>
-            </div>
-            <div className="flex justify-between text-slate-600 dark:text-slate-400">
-              <span>2. Reg 2 = Reg 2 + 1;</span>
-              <strong className="text-slate-800 dark:text-slate-200">
-                {step.stepIndex >= 10 ? '4' : '—'}
-              </strong>
-            </div>
-            <div className="flex justify-between text-slate-600 dark:text-slate-400">
-              <span>3. Counter = Reg 2;</span>
-              <strong className="text-emerald-600 dark:text-emerald-400">
-                {step.stepIndex >= 11 ? '4' : '—'}
-              </strong>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };
@@ -947,7 +928,7 @@ const DiningPhilosophersBoard: React.FC<{ step: SyncSimulationStep }> = ({ step 
 // Main Component: SyncModeSimulator
 // ============================================================================
 
-export const SyncModeSimulator: React.FC = () => {
+export const SyncModeSimulator: React.FC<{ onOpenPracticeMode?: () => void }> = ({ onOpenPracticeMode }) => {
   const [presetId, setPresetId] = useState<string>(SYNC_SLIDE_PRESETS[0].id);
   const [cursor, setCursor] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -997,6 +978,7 @@ export const SyncModeSimulator: React.FC = () => {
   };
 
   const dualSpec = DUAL_CODE_SPECS[preset.id];
+  const isRaceStage = preset.id === 'preset_race_condition_counter';
 
   // Determine which side of dual code is active
   const { left: isLeftActive, right: isRightActive } = activeSides(preset.id, step.activeProcess);
@@ -1016,9 +998,21 @@ export const SyncModeSimulator: React.FC = () => {
               {preset.title.replace(/^\d+\.\s*/, '')}
             </h3>
           </div>
-          <span className="px-3 py-1 rounded-full text-xs font-semibold bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
-            {preset.slideReference}
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="px-3 py-1 rounded-full text-xs font-semibold bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
+              {preset.slideReference}
+            </span>
+            {onOpenPracticeMode && (
+              <button
+                type="button"
+                onClick={onOpenPracticeMode}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm cursor-pointer"
+              >
+                <GraduationCap className="h-3.5 w-3.5" />
+                Practice Mode
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
@@ -1179,6 +1173,12 @@ export const SyncModeSimulator: React.FC = () => {
               <span>😊 {step.slideMilestone}</span>
             </div>
           )}
+          {step.isConcurrentInterleaving && (
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/40 text-xs font-bold">
+              <Zap className="h-3.5 w-3.5" />
+              <span>[Concurrent / Simultaneous Step]</span>
+            </div>
+          )}
           {step.isViolation && (
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 text-xs font-bold animate-pulse">
               <XCircle className="h-4 w-4" />
@@ -1235,6 +1235,22 @@ export const SyncModeSimulator: React.FC = () => {
           })}
         </div>
 
+        {/* Concurrency indicator (Race Condition preset) */}
+        {isRaceStage && (
+          <div
+            className={`flex flex-wrap items-center justify-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-all ${
+              step.isConcurrentInterleaving
+                ? 'border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400'
+                : 'border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400'
+            }`}
+          >
+            <Zap className={`h-3.5 w-3.5 ${step.isConcurrentInterleaving ? 'animate-pulse' : ''}`} />
+            {step.isConcurrentInterleaving
+              ? 'Interleaving: both processes are mid-update on counter at the same time (red = Consumer, green = Producer)'
+              : 'Arrows show where each process currently is (red = Consumer, green = Producer)'}
+          </div>
+        )}
+
         {/* Dual Code Panels Side-by-Side (2 columns on md and up) */}
         {dualSpec && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-stretch">
@@ -1277,11 +1293,24 @@ export const SyncModeSimulator: React.FC = () => {
                           ? 'bg-indigo-500/20 text-slate-100 font-bold border-l-2 border-l-indigo-400'
                           : spinning
                             ? 'bg-slate-800 text-slate-200 border-l-2 border-l-rose-400'
-                            : 'text-slate-400 hover:text-slate-200'
+                            : isRaceStage && spec.ref && spec.ref === step.processPointers?.Consumer
+                              ? 'bg-slate-800/70 text-slate-100 border-l-2 border-l-rose-400/70'
+                              : 'text-slate-400 hover:text-slate-200'
+                      } ${
+                        isRaceStage && step.isConcurrentInterleaving && spec.ref && spec.ref === step.processPointers?.Consumer
+                          ? 'ring-1 ring-rose-400/60'
+                          : ''
                       }`}
                     >
-                      <span className="w-4 text-center shrink-0">
-                        {active || spinning ? (
+                      <span className="w-5 flex justify-center shrink-0">
+                        {isRaceStage ? (
+                          spec.ref && spec.ref === step.processPointers?.Consumer ? (
+                            <ArrowRight
+                              className={`h-4 w-4 text-rose-400 ${step.isConcurrentInterleaving ? 'animate-pulse' : ''}`}
+                              strokeWidth={3}
+                            />
+                          ) : null
+                        ) : active || spinning ? (
                           <span className="text-indigo-400 font-black text-sm">➔</span>
                         ) : (
                           ''
@@ -1297,6 +1326,19 @@ export const SyncModeSimulator: React.FC = () => {
                   );
                 })}
               </div>
+              {isRaceStage && (
+                <RegisterCard
+                  tone="rose"
+                  regName="Reg 1"
+                  value={step.sharedVariables.Reg1}
+                  pointer={step.processPointers?.Consumer}
+                  rows={[
+                    { ref: 'c_reg1_load', text: 'Reg 1 = counter' },
+                    { ref: 'c_reg1_sub', text: 'Reg 1 = Reg 1 - 1' },
+                    { ref: 'c_reg1_store', text: 'counter = Reg 1' },
+                  ]}
+                />
+              )}
             </div>
 
             {/* Right Process Code Panel */}
@@ -1338,11 +1380,24 @@ export const SyncModeSimulator: React.FC = () => {
                           ? 'bg-indigo-500/20 text-slate-100 font-bold border-l-2 border-l-indigo-400'
                           : spinning
                             ? 'bg-slate-800 text-slate-200 border-l-2 border-l-emerald-400'
-                            : 'text-slate-400 hover:text-slate-200'
+                            : isRaceStage && spec.ref && spec.ref === step.processPointers?.Producer
+                              ? 'bg-slate-800/70 text-slate-100 border-l-2 border-l-emerald-400/70'
+                              : 'text-slate-400 hover:text-slate-200'
+                      } ${
+                        isRaceStage && step.isConcurrentInterleaving && spec.ref && spec.ref === step.processPointers?.Producer
+                          ? 'ring-1 ring-emerald-400/60'
+                          : ''
                       }`}
                     >
-                      <span className="w-4 text-center shrink-0">
-                        {active || spinning ? (
+                      <span className="w-5 flex justify-center shrink-0">
+                        {isRaceStage ? (
+                          spec.ref && spec.ref === step.processPointers?.Producer ? (
+                            <ArrowRight
+                              className={`h-4 w-4 text-emerald-400 ${step.isConcurrentInterleaving ? 'animate-pulse' : ''}`}
+                              strokeWidth={3}
+                            />
+                          ) : null
+                        ) : active || spinning ? (
                           <span className="text-indigo-400 font-black text-sm">➔</span>
                         ) : (
                           ''
@@ -1358,6 +1413,19 @@ export const SyncModeSimulator: React.FC = () => {
                   );
                 })}
               </div>
+              {isRaceStage && (
+                <RegisterCard
+                  tone="emerald"
+                  regName="Reg 2"
+                  value={step.sharedVariables.Reg2}
+                  pointer={step.processPointers?.Producer}
+                  rows={[
+                    { ref: 'p_reg2_load', text: 'Reg 2 = counter' },
+                    { ref: 'p_reg2_add', text: 'Reg 2 = Reg 2 + 1' },
+                    { ref: 'p_reg2_store', text: 'counter = Reg 2' },
+                  ]}
+                />
+              )}
             </div>
           </div>
         )}
