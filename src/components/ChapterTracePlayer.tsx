@@ -13,6 +13,7 @@ import {
   Play,
   RotateCcw,
   ShieldAlert,
+  Shuffle,
   SkipBack,
   SkipForward,
   XCircle,
@@ -27,7 +28,27 @@ import {
   CH17_ADDRESS_PRESETS,
   CH18_PAGE_PRESETS,
   CH19_DISK_PRESETS,
+  type AddressPreset,
+  type BankerPreset,
+  type ContiguousPreset,
+  type DetectionPreset,
+  type DiskPreset,
+  type ForkPreset,
+  type PageReplacementPreset,
+  type PCBPreset,
+  type RAGPreset,
 } from '../data/examPresets';
+import {
+  generateRandomAddressPreset,
+  generateRandomBankerPreset,
+  generateRandomContiguousPreset,
+  generateRandomDetectionPreset,
+  generateRandomDiskPreset,
+  generateRandomForkPreset,
+  generateRandomPagePreset,
+  generateRandomPCBPreset,
+  generateRandomRAGPreset,
+} from '../data/randomGenerators';
 import {
   type AllocationStrategy,
   checkAnswerValue,
@@ -76,6 +97,55 @@ export const ChapterTracePlayer: React.FC<ChapterTracePlayerProps> = ({ chapter,
   const [diskDir, setDiskDir] = useState<'UP' | 'DOWN'>('UP');
   const [customDiskHead, setCustomDiskHead] = useState<string>('');
   const [customDiskQueue, setCustomDiskQueue] = useState<string>('');
+
+  // Random Exam-Level Preset Overrides per sub-module
+  const [randomOverrides, setRandomOverrides] = useState<{
+    fork?: ForkPreset;
+    pcb?: PCBPreset;
+    rag?: RAGPreset;
+    banker?: BankerPreset;
+    detection?: DetectionPreset;
+    contiguous?: ContiguousPreset;
+    address?: AddressPreset;
+    paging?: PageReplacementPreset;
+    disk?: DiskPreset;
+  }>({});
+
+  const handleGenerateRandom = () => {
+    setIsPlaying(false);
+    setStepIdx(0);
+    setDirectInputs({});
+    setDirectChecked(false);
+    setShowSolution(false);
+    setGuidedInputs({});
+    setGuidedStatus({});
+
+    if (chapter === 'ch03') {
+      if (ch03Sub === 'fork') setRandomOverrides((p) => ({ ...p, fork: generateRandomForkPreset() }));
+      else setRandomOverrides((p) => ({ ...p, pcb: generateRandomPCBPreset() }));
+    } else if (chapter === 'ch13_15') {
+      if (ch13Sub === 'rag') setRandomOverrides((p) => ({ ...p, rag: generateRandomRAGPreset() }));
+      else if (ch13Sub === 'banker') setRandomOverrides((p) => ({ ...p, banker: generateRandomBankerPreset() }));
+      else setRandomOverrides((p) => ({ ...p, detection: generateRandomDetectionPreset() }));
+    } else if (chapter === 'ch16_18') {
+      if (ch16Sub === 'contiguous') setRandomOverrides((p) => ({ ...p, contiguous: generateRandomContiguousPreset() }));
+      else if (ch16Sub === 'address') setRandomOverrides((p) => ({ ...p, address: generateRandomAddressPreset() }));
+      else {
+        const rp = generateRandomPagePreset();
+        setPageFrames(rp.input.frameCount);
+        setCustomRefString('');
+        setRandomOverrides((p) => ({ ...p, paging: rp }));
+      }
+    } else {
+      const rd = generateRandomDiskPreset();
+      setCustomDiskHead('');
+      setCustomDiskQueue('');
+      setDiskDir(
+        rd.input.prevHead !== undefined ? (rd.input.head >= rd.input.prevHead ? 'UP' : 'DOWN') : 'UP'
+      );
+      setRandomOverrides((p) => ({ ...p, disk: rd }));
+    }
+  };
 
   // Playback & Practice Mode State
   const [stepIdx, setStepIdx] = useState(0);
@@ -164,29 +234,29 @@ export const ChapterTracePlayer: React.FC<ChapterTracePlayerProps> = ({ chapter,
   const activeEngine = useMemo(() => {
     if (chapter === 'ch03') {
       if (ch03Sub === 'fork') {
-        const preset = CH03_FORK_PRESETS.find((p) => p.id === forkPresetId) ?? CH03_FORK_PRESETS[0];
+        const preset = randomOverrides.fork ?? CH03_FORK_PRESETS.find((p) => p.id === forkPresetId) ?? CH03_FORK_PRESETS[0];
         return { kind: 'ch03_fork' as const, preset, ...traceForkTree(preset.input) };
       }
-      const preset = CH03_PCB_PRESETS.find((p) => p.id === pcbPresetId) ?? CH03_PCB_PRESETS[0];
+      const preset = randomOverrides.pcb ?? CH03_PCB_PRESETS.find((p) => p.id === pcbPresetId) ?? CH03_PCB_PRESETS[0];
       return { kind: 'ch03_pcb' as const, preset, ...tracePCBContextSwitch(preset.initialPCBs, preset.events) };
     }
 
     if (chapter === 'ch13_15') {
       if (ch13Sub === 'rag') {
-        const preset = CH13_15_RAG_PRESETS.find((p) => p.id === ragPresetId) ?? CH13_15_RAG_PRESETS[0];
+        const preset = randomOverrides.rag ?? CH13_15_RAG_PRESETS.find((p) => p.id === ragPresetId) ?? CH13_15_RAG_PRESETS[0];
         return { kind: 'ch13_rag' as const, preset, ...traceRAG(preset.input) };
       }
       if (ch13Sub === 'banker') {
-        const preset = CH13_15_BANKER_PRESETS.find((p) => p.id === bankerPresetId) ?? CH13_15_BANKER_PRESETS[0];
+        const preset = randomOverrides.banker ?? CH13_15_BANKER_PRESETS.find((p) => p.id === bankerPresetId) ?? CH13_15_BANKER_PRESETS[0];
         return { kind: 'ch13_banker' as const, preset, ...traceBanker(preset.input) };
       }
-      const preset = CH13_15_DETECTION_PRESETS.find((p) => p.id === detectPresetId) ?? CH13_15_DETECTION_PRESETS[0];
+      const preset = randomOverrides.detection ?? CH13_15_DETECTION_PRESETS.find((p) => p.id === detectPresetId) ?? CH13_15_DETECTION_PRESETS[0];
       return { kind: 'ch13_detect' as const, preset, ...traceDeadlockDetection(preset.input) };
     }
 
     if (chapter === 'ch16_18') {
       if (ch16Sub === 'contiguous') {
-        const preset = CH16_CONTIGUOUS_PRESETS.find((p) => p.id === contigPresetId) ?? CH16_CONTIGUOUS_PRESETS[0];
+        const preset = randomOverrides.contiguous ?? CH16_CONTIGUOUS_PRESETS.find((p) => p.id === contigPresetId) ?? CH16_CONTIGUOUS_PRESETS[0];
         return {
           kind: 'ch16_contig' as const,
           preset,
@@ -194,10 +264,10 @@ export const ChapterTracePlayer: React.FC<ChapterTracePlayerProps> = ({ chapter,
         };
       }
       if (ch16Sub === 'address') {
-        const preset = CH17_ADDRESS_PRESETS.find((p) => p.id === addrPresetId) ?? CH17_ADDRESS_PRESETS[0];
+        const preset = randomOverrides.address ?? CH17_ADDRESS_PRESETS.find((p) => p.id === addrPresetId) ?? CH17_ADDRESS_PRESETS[0];
         return { kind: 'ch17_addr' as const, preset, ...traceAddressTranslation(preset.input) };
       }
-      const preset = CH18_PAGE_PRESETS.find((p) => p.id === pagePresetId) ?? CH18_PAGE_PRESETS[0];
+      const preset = randomOverrides.paging ?? CH18_PAGE_PRESETS.find((p) => p.id === pagePresetId) ?? CH18_PAGE_PRESETS[0];
       const parsedRef = customRefString
         .split(/[,\s]+/)
         .map((s) => Number(s.trim()))
@@ -216,7 +286,7 @@ export const ChapterTracePlayer: React.FC<ChapterTracePlayerProps> = ({ chapter,
     }
 
     // ch19
-    const preset = CH19_DISK_PRESETS.find((p) => p.id === diskPresetId) ?? CH19_DISK_PRESETS[0];
+    const preset = randomOverrides.disk ?? CH19_DISK_PRESETS.find((p) => p.id === diskPresetId) ?? CH19_DISK_PRESETS[0];
     const parsedQ = customDiskQueue
       .split(/[,\s]+/)
       .map((s) => Number(s.trim()))
@@ -256,6 +326,7 @@ export const ChapterTracePlayer: React.FC<ChapterTracePlayerProps> = ({ chapter,
     diskDir,
     customDiskHead,
     customDiskQueue,
+    randomOverrides,
   ]);
 
   const totalSteps = activeEngine.steps.length;
@@ -323,7 +394,7 @@ export const ChapterTracePlayer: React.FC<ChapterTracePlayerProps> = ({ chapter,
             )}
             {chapter === 'ch19' && (
               <div className="flex flex-wrap items-center gap-1">
-                {(['FCFS', 'SSTF', 'SCAN', 'CSCAN', 'LOOK', 'CLOOK'] as DiskAlgorithm[]).map((alg) => (
+                {(['FCFS', 'SSTF', 'SCAN', 'CSCAN', 'CLOOK'] as DiskAlgorithm[]).map((alg) => (
                   <SubPill
                     key={alg}
                     active={diskAlgo === alg}
@@ -340,7 +411,10 @@ export const ChapterTracePlayer: React.FC<ChapterTracePlayerProps> = ({ chapter,
             {chapter === 'ch03' && ch03Sub === 'fork' && (
               <select
                 value={forkPresetId}
-                onChange={(e) => setForkPresetId(e.target.value)}
+                onChange={(e) => {
+                  setRandomOverrides((p) => ({ ...p, fork: undefined }));
+                  setForkPresetId(e.target.value);
+                }}
                 className="text-xs font-medium px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100"
               >
                 {CH03_FORK_PRESETS.map((p) => (
@@ -353,7 +427,10 @@ export const ChapterTracePlayer: React.FC<ChapterTracePlayerProps> = ({ chapter,
             {chapter === 'ch03' && ch03Sub === 'pcb' && (
               <select
                 value={pcbPresetId}
-                onChange={(e) => setPcbPresetId(e.target.value)}
+                onChange={(e) => {
+                  setRandomOverrides((p) => ({ ...p, pcb: undefined }));
+                  setPcbPresetId(e.target.value);
+                }}
                 className="text-xs font-medium px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100"
               >
                 {CH03_PCB_PRESETS.map((p) => (
@@ -366,7 +443,10 @@ export const ChapterTracePlayer: React.FC<ChapterTracePlayerProps> = ({ chapter,
             {chapter === 'ch13_15' && ch13Sub === 'rag' && (
               <select
                 value={ragPresetId}
-                onChange={(e) => setRagPresetId(e.target.value)}
+                onChange={(e) => {
+                  setRandomOverrides((p) => ({ ...p, rag: undefined }));
+                  setRagPresetId(e.target.value);
+                }}
                 className="text-xs font-medium px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100"
               >
                 {CH13_15_RAG_PRESETS.map((p) => (
@@ -379,7 +459,10 @@ export const ChapterTracePlayer: React.FC<ChapterTracePlayerProps> = ({ chapter,
             {chapter === 'ch13_15' && ch13Sub === 'banker' && (
               <select
                 value={bankerPresetId}
-                onChange={(e) => setBankerPresetId(e.target.value)}
+                onChange={(e) => {
+                  setRandomOverrides((p) => ({ ...p, banker: undefined }));
+                  setBankerPresetId(e.target.value);
+                }}
                 className="text-xs font-medium px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100"
               >
                 {CH13_15_BANKER_PRESETS.map((p) => (
@@ -392,7 +475,10 @@ export const ChapterTracePlayer: React.FC<ChapterTracePlayerProps> = ({ chapter,
             {chapter === 'ch13_15' && ch13Sub === 'detection' && (
               <select
                 value={detectPresetId}
-                onChange={(e) => setDetectPresetId(e.target.value)}
+                onChange={(e) => {
+                  setRandomOverrides((p) => ({ ...p, detection: undefined }));
+                  setDetectPresetId(e.target.value);
+                }}
                 className="text-xs font-medium px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100"
               >
                 {CH13_15_DETECTION_PRESETS.map((p) => (
@@ -405,7 +491,10 @@ export const ChapterTracePlayer: React.FC<ChapterTracePlayerProps> = ({ chapter,
             {chapter === 'ch16_18' && ch16Sub === 'contiguous' && (
               <select
                 value={contigPresetId}
-                onChange={(e) => setContigPresetId(e.target.value)}
+                onChange={(e) => {
+                  setRandomOverrides((p) => ({ ...p, contiguous: undefined }));
+                  setContigPresetId(e.target.value);
+                }}
                 className="text-xs font-medium px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100"
               >
                 {CH16_CONTIGUOUS_PRESETS.map((p) => (
@@ -418,7 +507,10 @@ export const ChapterTracePlayer: React.FC<ChapterTracePlayerProps> = ({ chapter,
             {chapter === 'ch16_18' && ch16Sub === 'address' && (
               <select
                 value={addrPresetId}
-                onChange={(e) => setAddrPresetId(e.target.value)}
+                onChange={(e) => {
+                  setRandomOverrides((p) => ({ ...p, address: undefined }));
+                  setAddrPresetId(e.target.value);
+                }}
                 className="text-xs font-medium px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100"
               >
                 {CH17_ADDRESS_PRESETS.map((p) => (
@@ -431,7 +523,10 @@ export const ChapterTracePlayer: React.FC<ChapterTracePlayerProps> = ({ chapter,
             {chapter === 'ch16_18' && ch16Sub === 'paging' && (
               <select
                 value={pagePresetId}
-                onChange={(e) => setPagePresetId(e.target.value)}
+                onChange={(e) => {
+                  setRandomOverrides((p) => ({ ...p, paging: undefined }));
+                  setPagePresetId(e.target.value);
+                }}
                 className="text-xs font-medium px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100"
               >
                 {CH18_PAGE_PRESETS.map((p) => (
@@ -444,7 +539,10 @@ export const ChapterTracePlayer: React.FC<ChapterTracePlayerProps> = ({ chapter,
             {chapter === 'ch19' && (
               <select
                 value={diskPresetId}
-                onChange={(e) => setDiskPresetId(e.target.value)}
+                onChange={(e) => {
+                  setRandomOverrides((p) => ({ ...p, disk: undefined }));
+                  setDiskPresetId(e.target.value);
+                }}
                 className="text-xs font-medium px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100"
               >
                 {CH19_DISK_PRESETS.map((p) => (
@@ -454,6 +552,16 @@ export const ChapterTracePlayer: React.FC<ChapterTracePlayerProps> = ({ chapter,
                 ))}
               </select>
             )}
+
+            {/* Generate Random Exam-Level Problem */}
+            <button
+              onClick={handleGenerateRandom}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 transition-all cursor-pointer"
+              title="Generate Random Exam-Level Problem"
+            >
+              <Shuffle className="w-3.5 h-3.5" />
+              Generate Random
+            </button>
 
             {/* Dedicated Practice Mode Button */}
             <button
@@ -1571,26 +1679,110 @@ export const ChapterTracePlayer: React.FC<ChapterTracePlayerProps> = ({ chapter,
             </div>
           </div>
 
+          {/* Visual Scan & Strikethrough Strip (FIFO / LRU / Optimal) */}
+          <div className="p-3 rounded-lg bg-slate-950 border border-slate-800 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <span className="font-bold uppercase tracking-wider text-indigo-300">
+                {pageAlgo === 'Optimal'
+                  ? 'Forward Lookahead Scan → (Underline = Next Future Use, Rose = Furthest Victim)'
+                  : pageAlgo === 'LRU'
+                  ? 'Backward Recency Scan ← (Strikethrough = Old Duplicate / Evicted, Green = Active)'
+                  : pageAlgo === 'FIFO'
+                  ? 'FIFO Trace ← (Underline = Repeated While in Frames ONLY, Strikethrough = Evicted)'
+                  : 'Reference String Trace (Strikethrough = Processed)'}
+              </span>
+              <div className="flex items-center gap-3 text-[10px] font-mono text-slate-400">
+                <span className="text-emerald-300">Active</span>
+                <span className="underline decoration-2 decoration-amber-400 text-amber-300">
+                  {pageAlgo === 'Optimal' ? 'Lookahead' : 'Repeated'}
+                </span>
+                <span className="line-through text-rose-400">Evicted</span>
+                <span className="line-through text-slate-500">Old/Done</span>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5 font-mono text-xs">
+              {steps.map((s, col) => {
+                const mk = cur.refMarkers[col];
+                const cls =
+                  mk === 'current_repeated'
+                    ? 'bg-indigo-600 text-white font-bold ring-2 ring-amber-300 underline decoration-2 decoration-amber-300 underline-offset-2'
+                    : mk === 'current'
+                    ? 'bg-indigo-600 text-white font-bold ring-2 ring-indigo-300'
+                    : mk === 'victim_repeated'
+                    ? 'bg-rose-500/25 text-rose-300 font-bold line-through underline decoration-2 decoration-rose-400 underline-offset-2 border border-rose-500/50'
+                    : mk === 'victim'
+                    ? `bg-rose-500/25 text-rose-300 font-bold border border-rose-500/50 ${
+                        pageAlgo === 'Optimal' ? 'underline decoration-2 decoration-rose-400 underline-offset-2' : 'line-through'
+                      }`
+                    : mk === 'resident_repeated'
+                    ? 'bg-emerald-500/20 text-emerald-300 font-bold underline decoration-2 decoration-amber-400 underline-offset-2 border border-emerald-500/40'
+                    : mk === 'resident_active'
+                    ? 'bg-emerald-500/15 text-emerald-300 font-semibold border border-emerald-500/30'
+                    : mk === 'superseded'
+                    ? 'bg-slate-900 text-slate-500 line-through opacity-55 border border-slate-800'
+                    : 'bg-slate-900 text-slate-300 border border-slate-800';
+                return (
+                  <button
+                    key={col}
+                    onClick={() => setStepIdx(col)}
+                    className={`px-2 py-1 rounded cursor-pointer transition-all ${cls}`}
+                    title={`t=${col}: Page ${s.referencedPage}`}
+                  >
+                    {s.referencedPage}
+                  </button>
+                );
+              })}
+            </div>
+            {cur.scanSummary && (
+              <div className="text-[11px] font-mono text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded px-2.5 py-1.5">
+                {cur.scanSummary}
+              </div>
+            )}
+          </div>
+
           <div className="overflow-x-auto pb-2">
             <table className="border-collapse text-xs font-mono text-center min-w-full">
               <thead>
-                <tr className="bg-slate-50 dark:bg-slate-800">
-                  <th className="px-2.5 py-2 border border-slate-200 dark:border-slate-700 text-left">Ref</th>
-                  {steps.map((s, col) => (
-                    <th
-                      key={col}
-                      onClick={() => setStepIdx(col)}
-                      className={`px-2 py-2 border border-slate-200 dark:border-slate-700 cursor-pointer transition-colors ${
-                        col === clampedIdx
-                          ? 'bg-indigo-600 text-white font-bold'
-                          : col <= clampedIdx
-                          ? 'text-slate-800 dark:text-slate-100'
-                          : 'text-slate-400'
-                      }`}
-                    >
-                      {s.referencedPage}
+                <tr className="bg-slate-100/70 dark:bg-slate-900/80 text-[10px] text-slate-400">
+                  <th className="px-2.5 py-1 border border-slate-200 dark:border-slate-700 text-left font-bold">Step</th>
+                  {steps.map((_, col) => (
+                    <th key={col} className="px-1.5 py-1 border border-slate-200 dark:border-slate-700 font-normal">
+                      {col}
                     </th>
                   ))}
+                </tr>
+                <tr className="bg-slate-50 dark:bg-slate-800">
+                  <th className="px-2.5 py-2 border border-slate-200 dark:border-slate-700 text-left">Ref</th>
+                  {steps.map((s, col) => {
+                    const mk = cur.refMarkers[col];
+                    return (
+                      <th
+                        key={col}
+                        onClick={() => setStepIdx(col)}
+                        className={`px-2 py-2 border border-slate-200 dark:border-slate-700 cursor-pointer transition-colors ${
+                          col === clampedIdx
+                            ? mk === 'current_repeated'
+                              ? 'bg-indigo-600 text-white font-bold underline decoration-2 decoration-amber-300 underline-offset-2'
+                              : 'bg-indigo-600 text-white font-bold'
+                            : mk === 'victim_repeated'
+                            ? 'bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 line-through underline decoration-2 underline-offset-2'
+                            : mk === 'victim'
+                            ? `bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 ${
+                                pageAlgo === 'Optimal' ? 'underline decoration-2 underline-offset-2' : 'line-through'
+                              }`
+                            : mk === 'resident_repeated'
+                            ? 'bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 underline decoration-2 decoration-amber-500 underline-offset-2'
+                            : mk === 'resident_active'
+                            ? 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300'
+                            : mk === 'superseded'
+                            ? 'text-slate-400 line-through'
+                            : 'text-slate-400'
+                        }`}
+                      >
+                        {s.referencedPage}
+                      </th>
+                    );
+                  })}
                 </tr>
               </thead>
               <tbody>
@@ -1655,82 +1847,237 @@ export const ChapterTracePlayer: React.FC<ChapterTracePlayerProps> = ({ chapter,
       );
     }
 
-    // 8. CH 19 DISK SCHEDULING SVG HEAD PLOT
+    // 8. CH 19 DISK SCHEDULING SVG HEAD PLOT (Slide-Exact Layout: Evenly Spaced Axis + Clean Right Seek Column)
     const st = activeEngine.steps[clampedIdx];
     const maxCyl = activeEngine.diskInput.maxCylinder;
     const allStops = st.pathSoFar;
-    const keyCylinders = Array.from(new Set([0, maxCyl, activeEngine.diskInput.head, ...activeEngine.diskInput.queue])).sort(
-      (a, b) => a - b
-    );
-    const padX = 28;
-    const width = 620;
-    const height = Math.max(200, (activeEngine.steps.length + 1) * 20 + 25);
-    const toX = (cyl: number) => padX + (cyl / Math.max(1, maxCyl)) * (width - padX * 2);
+    const keyCylinders = Array.from(
+      new Set([0, maxCyl, activeEngine.diskInput.head, ...activeEngine.diskInput.queue, ...allStops])
+    ).sort((a, b) => a - b);
+
+    const padX = 44;
+    const colGap = 64;
+    const rightColW = 148;
+    const plotWidth = Math.max(660, padX * 2 + Math.max(1, keyCylinders.length - 1) * colGap);
+    const width = plotWidth + rightColW;
+    const rowGap = 32;
+    const startY = 66;
+    const height = Math.max(250, startY + activeEngine.steps.length * rowGap + 38);
+
+    // Evenly-spaced ordinal X coordinates (exact Dr. Asaad Slide 19 layout — zero overlap!)
+    const cylToX = new Map<number, number>();
+    const innerWidth = plotWidth - padX * 2;
+    keyCylinders.forEach((cyl, idx) => {
+      const ratio = keyCylinders.length > 1 ? idx / (keyCylinders.length - 1) : 0.5;
+      cylToX.set(cyl, padX + ratio * innerWidth);
+    });
+    const toX = (cyl: number) => cylToX.get(cyl) ?? padX;
+
+    // Group contiguous same-direction active segments into sweep totals (like Slide 16: 1631 + 44 = 1675)
+    const sweeps: Array<{ start: number; end: number; dist: number }> = [];
+    for (const seg of st.segments) {
+      if (seg.isWrapReturn) continue;
+      const dirSign = seg.to >= seg.from ? 1 : -1;
+      const last = sweeps[sweeps.length - 1];
+      if (last && last.end === seg.from && (last.end >= last.start ? 1 : -1) === dirSign) {
+        last.end = seg.to;
+        last.dist += seg.distance;
+      } else {
+        sweeps.push({ start: seg.from, end: seg.to, dist: seg.distance });
+      }
+    }
 
     return (
       <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-500">
             <HardDrive className="w-4 h-4 text-indigo-500" />
-            Disk Head Trajectory (0 .. {maxCyl})
+            Disk Head Trajectory (0 .. {maxCyl}) — Slide Layout
           </div>
           <div className="flex items-center gap-4 text-xs font-mono font-bold">
-            <span className="text-indigo-600 dark:text-indigo-400">Active Seek: {st.activeSeekSoFar}</span>
-            {st.totalWithWrapSoFar !== st.activeSeekSoFar && (
-              <span className="text-slate-500">With Wrap Jump: {st.totalWithWrapSoFar}</span>
-            )}
+            <span className="text-emerald-600 dark:text-emerald-400">Total Seek Time: {st.activeSeekSoFar} cylinders</span>
           </div>
         </div>
 
-        <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-auto bg-slate-950 rounded-lg border border-slate-800">
-          {/* Cylinder scale tick lines */}
-          {keyCylinders.map((c) => {
-            const x = toX(c);
-            return (
-              <g key={c}>
-                <line x1={x} y1={24} x2={x} y2={height - 10} stroke="#1e293b" strokeWidth={1} strokeDasharray="2 3" />
-                <text x={x} y={16} textAnchor="middle" fill="#94a3b8" fontSize="9" fontFamily="monospace">
-                  {c}
-                </text>
-              </g>
-            );
-          })}
+        <div className="overflow-x-auto rounded-lg border border-slate-800 bg-slate-950">
+          <svg
+            viewBox={`0 0 ${width} ${height}`}
+            style={{ minWidth: `${Math.min(width, 980)}px` }}
+            className="w-full h-auto block"
+          >
+            <defs>
+              <marker id="disk-arrow" markerWidth="8" markerHeight="8" refX="9" refY="3.5" orient="auto">
+                <path d="M0,0.5 L0,6.5 L7.5,3.5 z" fill="#f97316" />
+              </marker>
+              <marker id="disk-arrow-wrap" markerWidth="7" markerHeight="7" refX="8" refY="3" orient="auto">
+                <path d="M0,0.5 L0,5.5 L6.5,3 z" fill="#94a3b8" />
+              </marker>
+            </defs>
 
-          {/* Trajectory Segments */}
-          {st.segments.map((seg, i) => {
-            const x1 = toX(seg.from);
-            const y1 = 36 + i * 20;
-            const x2 = toX(seg.to);
-            const y2 = 36 + (i + 1) * 20;
-            return (
-              <line
-                key={i}
-                x1={x1}
-                y1={y1}
-                x2={x2}
-                y2={y2}
-                stroke={seg.isWrapReturn ? '#f43f5e' : '#6366f1'}
-                strokeWidth={2}
-                strokeDasharray={seg.isWrapReturn ? '5 4' : undefined}
-              />
-            );
-          })}
+            {/* Right Seek Column Divider & Header */}
+            <line x1={plotWidth} y1={14} x2={plotWidth} y2={height - 14} stroke="#1e293b" strokeWidth={1.5} />
+            <text
+              x={plotWidth + rightColW / 2}
+              y={24}
+              textAnchor="middle"
+              fill="#94a3b8"
+              fontSize="10"
+              fontFamily="monospace"
+              fontWeight="700"
+            >
+              STEP SEEK
+            </text>
 
-          {/* Points */}
-          {allStops.map((c, i) => {
-            const x = toX(c);
-            const y = 36 + i * 20;
-            const isCurrent = i === allStops.length - 1;
-            return (
-              <g key={i}>
-                <circle cx={x} cy={y} r={isCurrent ? 5 : 3.5} fill={isCurrent ? '#10b981' : '#818cf8'} />
-                <text x={x + 7} y={y + 3} fill="#e2e8f0" fontSize="9" fontFamily="monospace">
-                  {c}
-                </text>
-              </g>
-            );
-          })}
-        </svg>
+            {/* Top Horizontal Cylinder Axis Line */}
+            <line x1={padX - 16} y1={38} x2={plotWidth - padX + 16} y2={38} stroke="#475569" strokeWidth={2} />
+
+            {/* Evenly Spaced Cylinder Columns & Clear Non-Overlapping Labels */}
+            {keyCylinders.map((c) => {
+              const x = toX(c);
+              const isHead = c === activeEngine.diskInput.head;
+              const isEndpoint = c === 0 || c === maxCyl;
+              return (
+                <g key={c}>
+                  <line x1={x} y1={38} x2={x} y2={height - 28} stroke="#1e293b" strokeWidth={1} strokeDasharray="3 4" />
+                  <line x1={x} y1={33} x2={x} y2={43} stroke={isHead ? '#10b981' : '#64748b'} strokeWidth={2} />
+                  <text
+                    x={x}
+                    y={24}
+                    textAnchor="middle"
+                    fill={isHead ? '#34d399' : isEndpoint ? '#94a3b8' : '#f1f5f9'}
+                    fontSize="11.5"
+                    fontFamily="monospace"
+                    fontWeight={isHead ? '800' : '600'}
+                  >
+                    {c}
+                  </text>
+                </g>
+              );
+            })}
+
+            {/* Clean Trajectory Segments (Zero Clutter on Lines!) + Right-Column Step Seek */}
+            {st.segments.map((seg, i) => {
+              const x1 = toX(seg.from);
+              const y1 = startY + i * rowGap;
+              const x2 = toX(seg.to);
+              const y2 = startY + (i + 1) * rowGap;
+              const rowMidY = (y1 + y2) / 2 + 3.5;
+              return (
+                <g key={i}>
+                  <line
+                    x1={x1}
+                    y1={y1}
+                    x2={x2}
+                    y2={y2}
+                    stroke={seg.isWrapReturn ? '#64748b' : '#f97316'}
+                    strokeWidth={seg.isWrapReturn ? 1.8 : 2.5}
+                    strokeDasharray={seg.isWrapReturn ? '6 5' : undefined}
+                    markerEnd={seg.isWrapReturn ? 'url(#disk-arrow-wrap)' : 'url(#disk-arrow)'}
+                  />
+                  {/* Dedicated Right Column Seek Entry — Never Overlaps Chart */}
+                  <text
+                    x={plotWidth + rightColW - 14}
+                    y={rowMidY}
+                    textAnchor="end"
+                    fill={seg.isWrapReturn ? '#64748b' : '#fb923c'}
+                    fontSize="10.5"
+                    fontFamily="monospace"
+                    fontWeight={seg.isWrapReturn ? '500' : '700'}
+                  >
+                    {seg.isWrapReturn ? 'return (not counted)' : `+${seg.distance}`}
+                  </text>
+                </g>
+              );
+            })}
+
+            {/* Points with Minimal Non-Colliding Labels */}
+            {allStops.map((c, i) => {
+              const x = toX(c);
+              const y = startY + i * rowGap;
+              const isCurrent = i === allStops.length - 1;
+              const nextX = i < allStops.length - 1 ? toX(allStops[i + 1]) : x;
+              const prevX = i > 0 ? toX(allStops[i - 1]) : x;
+              // Place label on the open side away from the trajectory line
+              const goingRight = i < allStops.length - 1 ? nextX >= x : x >= prevX;
+              const labelX = goingRight ? x - 9 : x + 9;
+              const anchor = goingRight ? 'end' : 'start';
+              return (
+                <g key={i}>
+                  <circle
+                    cx={x}
+                    cy={y}
+                    r={isCurrent ? 5.5 : 4}
+                    fill={isCurrent ? '#10b981' : '#f97316'}
+                    stroke="#020617"
+                    strokeWidth={1.5}
+                  />
+                  <text
+                    x={labelX}
+                    y={y + 4}
+                    textAnchor={anchor}
+                    fill={isCurrent ? '#6ee7b7' : '#e2e8f0'}
+                    fontSize="10"
+                    fontFamily="monospace"
+                    fontWeight="700"
+                  >
+                    {c}
+                  </text>
+                </g>
+              );
+            })}
+
+            {/* Bottom-Right Total Seek Banner (Exact Slide 16 Style) */}
+            <line x1={plotWidth + 12} y1={height - 30} x2={width - 12} y2={height - 30} stroke="#334155" strokeWidth={1.5} />
+            <text
+              x={plotWidth + rightColW - 14}
+              y={height - 13}
+              textAnchor="end"
+              fill="#38bdf8"
+              fontSize="12"
+              fontFamily="monospace"
+              fontWeight="800"
+            >
+              Total: {st.activeSeekSoFar}
+            </text>
+          </svg>
+        </div>
+
+        {/* Step-by-Step & Sweep Shortcut Calculation (Exact Dr. Asaad Slide 14 / 16 Style) */}
+        <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 space-y-2">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+            Total Seek Time Calculation (Return Jumps Not Counted)
+          </div>
+          {st.segments.length === 0 ? (
+            <div className="text-xs font-mono text-slate-400">Head starts at {activeEngine.diskInput.head}. Press Next to trace cylinder movements.</div>
+          ) : (
+            <div className="space-y-1.5 text-xs font-mono">
+              {sweeps.length > 0 && sweeps.length < st.segments.filter((s) => !s.isWrapReturn).length && (
+                <div className="text-sky-600 dark:text-sky-400 font-bold">
+                  Slide Shortcut (By Sweep):{' '}
+                  {sweeps.map((sw) => `|${sw.end} - ${sw.start}|`).join(' + ')} ={' '}
+                  {sweeps.map((sw) => sw.dist).join(' + ')} = {st.activeSeekSoFar} cylinders
+                </div>
+              )}
+              <div className="flex flex-wrap items-center gap-1.5 text-slate-700 dark:text-slate-300">
+                {st.segments
+                  .filter((s) => !s.isWrapReturn)
+                  .map((s, idx) => (
+                    <span key={idx} className="px-2 py-0.5 rounded bg-indigo-500/10 border border-indigo-500/20 text-indigo-700 dark:text-indigo-300">
+                      |{s.to} - {s.from}| = <b>{s.distance}</b>
+                    </span>
+                  ))}
+              </div>
+              <div className="text-emerald-700 dark:text-emerald-400 font-bold">
+                Total Seek Time ={' '}
+                {st.segments
+                  .filter((s) => !s.isWrapReturn)
+                  .map((s) => s.distance)
+                  .join(' + ') || 0}{' '}
+                = {st.activeSeekSoFar} cylinders
+              </div>
+            </div>
+          )}
+        </div>
       </div>
     );
   };

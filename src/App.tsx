@@ -75,7 +75,7 @@ const CHAPTER_NAV: Array<{
     label: 'Disk Scheduling',
     subtitle: 'Disk Head Trajectory & Active Seek vs Wrap-Jump Accounting',
     icon: HardDrive,
-    footer: 'FCFS, SSTF, SCAN, C-SCAN, LOOK & C-LOOK Disk Head Tracing',
+    footer: 'FCFS, SSTF, SCAN, C-SCAN & C-LOOK Disk Head Tracing',
   },
 ];
 

@@ -1427,6 +1427,16 @@ export interface PageReplacementInput {
   referenceString: number[];
 }
 
+export type RefScanMarker =
+  | 'current'
+  | 'current_repeated'
+  | 'resident_active'
+  | 'resident_repeated'
+  | 'victim'
+  | 'victim_repeated'
+  | 'superseded'
+  | 'future';
+
 export interface PageReplacementTraceStep extends TraceStepBase {
   timeIndex: number;
   referencedPage: number;
@@ -1436,6 +1446,8 @@ export interface PageReplacementTraceStep extends TraceStepBase {
   victimReason: string;
   cumulativeFaults: number;
   cumulativeHits: number;
+  refMarkers: RefScanMarker[];
+  scanSummary?: string;
 }
 
 export function tracePageReplacement(input: PageReplacementInput): {
@@ -1450,10 +1462,107 @@ export function tracePageReplacement(input: PageReplacementInput): {
     lastUsedAt: -1,
     counter: 0,
   }));
+  // Tracks all indices t where each frame's current page appeared during its current stay in memory
+  const stayOccurrences: number[][] = Array.from({ length: input.frameCount }, () => []);
 
   const steps: PageReplacementTraceStep[] = [];
   let totalFaults = 0;
   let totalHits = 0;
+
+  const buildMarkers = (
+    t: number,
+    preFrames: PageFrameSlot[],
+    preOccs: number[][],
+    evictedIdx: number | null,
+    isHit: boolean
+  ): { refMarkers: RefScanMarker[]; scanSummary?: string } => {
+    const n = input.referenceString.length;
+    const markers: RefScanMarker[] = Array(n).fill('future');
+    let scanSummary: string | undefined;
+
+    if (input.algorithm === 'Optimal') {
+      for (let i = 0; i < t; i++) markers[i] = 'superseded';
+      markers[t] = 'current';
+      if (evictedIdx !== null) {
+        const parts: string[] = [];
+        preFrames.forEach((f, idx) => {
+          if (f.page === null) return;
+          const pos = input.referenceString.indexOf(f.page, t + 1);
+          if (pos !== -1) {
+            markers[pos] = idx === evictedIdx ? 'victim' : 'resident_repeated';
+            parts.push(`Page ${f.page} (next: step ${pos})`);
+          } else {
+            parts.push(`Page ${f.page} (never again)`);
+          }
+        });
+        const vic = preFrames[evictedIdx]?.page;
+        scanSummary = `Optimal Forward → : ${parts.join(' | ')} → Furthest: Page ${vic} (Evict ${vic})`;
+      }
+      return { refMarkers: markers, scanSummary };
+    }
+
+    if (input.algorithm === 'FIFO') {
+      for (let i = 0; i < t; i++) markers[i] = 'superseded';
+      markers[t] = isHit ? 'current_repeated' : 'current';
+      const activeFrames = evictedIdx === null ? frames : preFrames;
+      const activeOccs = evictedIdx === null ? stayOccurrences : preOccs;
+      const parts: string[] = [];
+      activeFrames.forEach((f, idx) => {
+        if (f.page === null) return;
+        const occs = activeOccs[idx];
+        const repeated = occs.length > 1;
+        const isVictim = evictedIdx !== null && idx === evictedIdx;
+        for (const pos of occs) {
+          if (pos >= 0 && pos < t) {
+            if (isVictim) {
+              markers[pos] = repeated ? 'victim_repeated' : 'victim';
+            } else {
+              markers[pos] = repeated ? 'resident_repeated' : 'resident_active';
+            }
+          }
+        }
+        parts.push(`Page ${f.page} (arrived step ${f.loadedAt}${repeated ? `, repeated ×${occs.length}` : ''})`);
+      });
+      if (evictedIdx !== null) {
+        const vic = preFrames[evictedIdx];
+        const vicOccs = preOccs[evictedIdx];
+        scanSummary = `FIFO Arrival ← : ${parts.join(' | ')} → Oldest: Page ${vic.page} (step ${vic.loadedAt}) → Cross out ${
+          vicOccs.length > 1 ? `all ${vicOccs.length} copies of Page ${vic.page}` : `Page ${vic.page}`
+        }`;
+      }
+      return { refMarkers: markers, scanSummary };
+    }
+
+    if (input.algorithm === 'LRU') {
+      for (let i = 0; i < t; i++) markers[i] = 'superseded';
+      markers[t] = 'current';
+      const activeFrames = evictedIdx === null ? frames : preFrames;
+      const parts: string[] = [];
+      activeFrames.forEach((f, idx) => {
+        if (f.page === null) return;
+        const pos = f.lastUsedAt;
+        if (pos >= 0 && pos < t) {
+          markers[pos] = evictedIdx !== null && idx === evictedIdx ? 'victim' : 'resident_active';
+        }
+        parts.push(`Page ${f.page} (last used step ${pos})`);
+      });
+      if (evictedIdx !== null) {
+        const vic = preFrames[evictedIdx];
+        scanSummary = `LRU Backward ← : ${parts.join(' | ')} → Least Recent: Page ${vic.page} (step ${vic.lastUsedAt}) → Cross out & Evict Page ${vic.page}`;
+      }
+      return { refMarkers: markers, scanSummary };
+    }
+
+    // LFU / MFU: mark current & past as superseded
+    for (let i = 0; i < t; i++) markers[i] = 'superseded';
+    markers[t] = 'current';
+    if (evictedIdx !== null) {
+      const vic = preFrames[evictedIdx];
+      const parts = preFrames.filter((f) => f.page !== null).map((f) => `C_${f.page}=${f.counter}`);
+      scanSummary = `Frequency check: { ${parts.join(', ')} } → Evict ${vic.page} (C_${vic.page}=${vic.counter})`;
+    }
+    return { refMarkers: markers, scanSummary };
+  };
 
   for (let t = 0; t < input.referenceString.length; t++) {
     const p = input.referenceString[t];
@@ -1463,6 +1572,8 @@ export function tracePageReplacement(input: PageReplacementInput): {
       totalHits++;
       frames[hitIdx].lastUsedAt = t;
       frames[hitIdx].counter += 1;
+      stayOccurrences[hitIdx].push(t);
+      const { refMarkers, scanSummary } = buildMarkers(t, frames, stayOccurrences, null, true);
       steps.push({
         stepIndex: steps.length,
         timeIndex: t,
@@ -1473,6 +1584,8 @@ export function tracePageReplacement(input: PageReplacementInput): {
         victimReason: `HIT in Frame ${hitIdx} (counter C_${p}=${frames[hitIdx].counter})`,
         cumulativeFaults: totalFaults,
         cumulativeHits: totalHits,
+        refMarkers,
+        scanSummary,
         title: `t=${t}: Reference Page ${p} -> HIT`,
         action: `Page ${p} already resident in Frame ${hitIdx}. Counter increments to ${frames[hitIdx].counter}; lastUsed=${t}.`,
       });
@@ -1480,6 +1593,8 @@ export function tracePageReplacement(input: PageReplacementInput): {
     }
 
     totalFaults++;
+    const preFrames = frames.map((f) => ({ ...f }));
+    const preOccs = stayOccurrences.map((arr) => [...arr]);
     const emptyIdx = frames.findIndex((f) => f.page === null);
     let targetIdx = emptyIdx;
     let evictedPage: number | null = null;
@@ -1531,7 +1646,9 @@ export function tracePageReplacement(input: PageReplacementInput): {
       lastUsedAt: t,
       counter: 1,
     };
+    stayOccurrences[targetIdx] = [t];
 
+    const { refMarkers, scanSummary } = buildMarkers(t, preFrames, preOccs, evictedPage !== null ? targetIdx : null, false);
     const isCounterAlgo = input.algorithm === 'LFU' || input.algorithm === 'MFU';
     steps.push({
       stepIndex: steps.length,
@@ -1543,6 +1660,8 @@ export function tracePageReplacement(input: PageReplacementInput): {
       victimReason,
       cumulativeFaults: totalFaults,
       cumulativeHits: totalHits,
+      refMarkers,
+      scanSummary,
       title: `t=${t}: Reference Page ${p} -> PAGE FAULT (#${totalFaults})`,
       action:
         evictedPage !== null
@@ -1745,17 +1864,17 @@ export function traceDiskScheduling(input: DiskInput): {
       totalWithWrapSoFar: totalWithWrap,
       remainingQueue: remaining,
       title: stop.isWrapReturn
-        ? `Wrap Return -> Cylinder ${stop.target} (jump = ${dist})`
+        ? `Return Jump -> Cylinder ${stop.target} (Not Counted)`
         : stop.isBoundary
         ? `Touch Disk End -> Cylinder ${stop.target} (+${dist})`
         : `Move ${seg.from} -> ${stop.target} (+${dist} cylinders)`,
       action: stop.isWrapReturn
-        ? `Fast wrap jump from ${seg.from} to ${stop.target} (distance=${dist}). Dr. Asaad's Active Seek excludes wrap jump (${activeSeek}), Full Wrap sum = ${totalWithWrap}.`
-        : `${input.algorithm} visits cylinder ${stop.target}. Step Seek = ${dist} | Active Seek Total = ${activeSeek}.`,
+        ? `Head returns from ${seg.from} to ${stop.target} without servicing requests. Return jump is NOT counted in Total Seek Time (stays ${activeSeek}).`
+        : `${input.algorithm} visits cylinder ${stop.target}. Step Seek = ${dist} | Total Seek Time = ${activeSeek}.`,
       susPoint: stop.isWrapReturn
-        ? `C-SCAN / C-LOOK Convention: Return jump (${seg.from} -> ${stop.target} = ${dist}) happens without servicing requests on the way back. Lecture slides report Active Seek (${activeSeek}), while full mechanical travel including wrap is ${totalWithWrap}.`
+        ? `Dr. Asaad Convention: The return jump (${seg.from} → ${stop.target}) is NOT counted in C-SCAN / C-LOOK Total Seek Time.`
         : stop.isBoundary
-        ? `SCAN vs LOOK Trap: SCAN touches cylinder boundary (${stop.target}) even if no request sits there; LOOK reverses immediately at the furthest request!`
+        ? `SCAN / C-SCAN Rule: Head travels all the way to the disk boundary (${stop.target}) even if no request sits there.`
         : undefined,
       predictionPrompt: !stop.isBoundary
         ? {
